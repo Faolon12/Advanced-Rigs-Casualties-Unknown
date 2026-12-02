@@ -128,7 +128,8 @@ RIG.stockName = (name) => { const n = String(name).replace(/\.png$/i, '').replac
 // character sounds a rig can replace (the mod also accepts any exact game sound name)
 RIG.SOUNDS = [['pain', 'Whimper / pain'], ['bark', 'Bark'], ['growl', 'Growl'], ['speech', 'Talking blips'], ['speechbad', 'Talking blips (impaired)'],
   ['yawn', 'Yawn'], ['pant', 'Panting / breathing loop'], ['exert', 'Effort grunt'], ['vomit', 'Vomit'], ['dogshake', 'Shake off water'],
-  ['stretch', 'Stretch'], ['gore', 'Gore (getting hurt)'], ['disfigure', 'Disfigured']];
+  ['stretch', 'Stretch'], ['gore', 'Gore (getting hurt)'], ['disfigure', 'Disfigured'],
+  ['laststandheartbeat', 'Last stand: heartbeat'], ['laststanddrone', 'Last stand: drone']];
 RIG.HEAD_STATE_LABEL = { experimentHeadBack: 'Normal head (the game\'s default)', experimentHeadBackMouth: 'Mouth open (talking, eating, whimpering, barking)',
   experimentHeadBackMouthMini: 'Mouth half open (talking, eating)', experimentHeadDisfigured1: 'Jaw ripped off 1', experimentHeadDisfigured2: 'Jaw ripped off 2',
   experimentHeadDisfigured3: 'Jaw ripped off 3', experimentHeadDisfigured1Healed: 'Jaw ripped off 1 (healed)', experimentHeadDisfigured2Healed: 'Jaw ripped off 2 (healed)',
@@ -184,10 +185,18 @@ RIG.PRESETS = {
   'Stiff tail': { damping: 0.2, elasticity: 0.2, elasticityFalloff: 0.7, stiffness: 0.4, stiffnessFalloff: 0.7, gravity: 2, drag: 1, inertia: 0.5, maxBend: 30, wagAmplitude: 6, wagSpeed: 2, wagPhase: 0.6, wagWhileMoving: 0.3, flapAmplitude: 0, flapSpeed: 2.5, flapPhase: 0.5, flapWhen: 'never', deadGravity: 2.5 },
   'Hair / ears floof': { damping: 0.22, elasticity: 0.2, elasticityFalloff: 1, stiffness: 0.35, stiffnessFalloff: 1, gravity: 2.5, drag: 1.5, inertia: 0.4, maxBend: 20, wagAmplitude: 0, wagSpeed: 1.5, wagPhase: 0.7, wagWhileMoving: 0.3, flapAmplitude: 0, flapSpeed: 2.5, flapPhase: 0.5, flapWhen: 'never', deadGravity: 2.5 },
   'Wings': { damping: 0.2, elasticity: 0.25, elasticityFalloff: 0.8, stiffness: 0.5, stiffnessFalloff: 0.8, gravity: 1.5, drag: 1, inertia: 0.5, maxBend: 40, wagAmplitude: 3, wagSpeed: 0.5, wagPhase: 0.4, wagWhileMoving: 1, flapAmplitude: 30, flapSpeed: 3, flapPhase: 0.5, flapWhen: 'air', deadGravity: 2.5 },
+  // looser styles (1.1)
+  'Relaxed droop': { damping: 0.2, elasticity: 0.02, elasticityFalloff: 0.5, stiffness: 0.02, stiffnessFalloff: 0.5, gravity: 8, drag: 2.5, inertia: 0.25, maxBend: 80, wagAmplitude: 4, wagSpeed: 1, wagPhase: 0.8, wagWhileMoving: 0.3, flapAmplitude: 0, flapSpeed: 2.5, flapPhase: 0.5, flapWhen: 'never', deadGravity: 2.5, curl: 0, totalBend: 360, maxSwing: 10 },
+  'Husky curl': { damping: 0.25, elasticity: 0.25, elasticityFalloff: 0.8, stiffness: 0.45, stiffnessFalloff: 0.8, gravity: 1.5, drag: 1, inertia: 0.6, maxBend: 60, wagAmplitude: 6, wagSpeed: 1.6, wagPhase: 0.5, wagWhileMoving: 0.5, flapAmplitude: 0, flapSpeed: 2.5, flapPhase: 0.5, flapWhen: 'never', deadGravity: 2.5, curl: 150, totalBend: 420, maxSwing: 14 },
+  'Drags on the ground': { damping: 0.3, elasticity: 0.01, elasticityFalloff: 0.5, stiffness: 0, stiffnessFalloff: 0.5, gravity: 14, drag: 3, inertia: 0.1, maxBend: 90, wagAmplitude: 2, wagSpeed: 0.8, wagPhase: 0.9, wagWhileMoving: 0, flapAmplitude: 0, flapSpeed: 2.5, flapPhase: 0.5, flapWhen: 'never', deadGravity: 2.5, curl: 0, totalBend: 540, maxSwing: 18 },
+  'Long ears': { damping: 0.25, elasticity: 0.12, elasticityFalloff: 0.6, stiffness: 0.2, stiffnessFalloff: 0.6, gravity: 3, drag: 2, inertia: 0.4, maxBend: 35, wagAmplitude: 0, wagSpeed: 1.5, wagPhase: 0.7, wagWhileMoving: 0.3, flapAmplitude: 0, flapSpeed: 2.5, flapPhase: 0.5, flapWhen: 'never', deadGravity: 2.5, curl: 0, totalBend: 240, maxSwing: 10 },
   'Rigid (no physics)': null
 };
+// settings added in 1.1 (older rigs and presets get these)
+RIG.MOTION_DEFAULTS_11 = { curl: 0, totalBend: 300, maxSwing: 14 };
+for (const k in RIG.PRESETS) if (RIG.PRESETS[k]) RIG.PRESETS[k] = Object.assign({}, RIG.MOTION_DEFAULTS_11, RIG.PRESETS[k]);
 RIG.MOTION_KEYS = ['damping', 'elasticity', 'elasticityFalloff', 'stiffness', 'stiffnessFalloff', 'gravity', 'drag', 'inertia',
-  'maxBend', 'wagAmplitude', 'wagSpeed', 'wagPhase', 'wagWhileMoving', 'flapAmplitude', 'flapSpeed', 'flapPhase', 'deadGravity'];
+  'maxBend', 'wagAmplitude', 'wagSpeed', 'wagPhase', 'wagWhileMoving', 'flapAmplitude', 'flapSpeed', 'flapPhase', 'deadGravity', 'curl', 'totalBend', 'maxSwing'];
 RIG.defaultMotion = () => Object.assign({}, RIG.PRESETS['Fluffy tail']);
 
 // body-space rest position of a part in canvas pixels (relative to the body origin, y down)
@@ -1152,7 +1161,7 @@ RIG.buildRig = function (doc) {
       RIG.exportAnims(doc, s.layer, o, add);
       return o;
     });
-    const motion = {}; for (const k of RIG.MOTION_KEYS) motion[k] = +ch.motion[k]; motion.flapWhen = ch.motion.flapWhen || 'never';
+    const motion = {}; for (const k of RIG.MOTION_KEYS) motion[k] = ch.motion[k] !== undefined ? +ch.motion[k] : (RIG.MOTION_DEFAULTS_11[k] !== undefined ? RIG.MOTION_DEFAULTS_11[k] : 0); motion.flapWhen = ch.motion.flapWhen || 'never';
     const out = { name: ch.name, attachTo: ch.attachTo, anchor, offset: { x: ch.offset.x, y: ch.offset.y },
       sortingOrderOffset: sortOff, physics: !!ch.physics, motion, segments: segs };
     // works like a real limb: moves with a game arm / leg, holds items, touches the ground (mod 1.0+)
@@ -1216,6 +1225,14 @@ RIG.buildRig = function (doc) {
     }
     if (Object.keys(snd).length) rig.sounds = snd;
   }
+  // the player's own last stand screen: a video or flickering pictures (only ever on their own screen; never sent to others)
+  const LS = doc.lastStand;
+  if (LS && (LS.video || (LS.images && LS.images.length))) {
+    const ls = { fps: LS.fps || 8, seconds: LS.seconds || 0, volume: LS.volume == null ? 1 : LS.volume, pauseGame: LS.pauseGame !== false, skippable: LS.skippable !== false };
+    if (LS.video) { ls.video = 'laststand_' + LS.video.file.replace(/[^A-Za-z0-9_.\-]+/g, '_'); files[ls.video] = { raw: LS.video.data }; }
+    if (LS.images && LS.images.length) ls.images = LS.images.map((im, i) => { const n = 'laststand_' + i + '.png'; files[n] = im; return n; });
+    rig.lastStand = ls;
+  }
   const swaps = Object.keys(doc.spriteSwaps);
   if (swaps.length) { rig.spriteSwaps = {}; for (const k of swaps) { rig.spriteSwaps[k] = k + '.png'; files[k + '.png'] = doc.spriteSwaps[k]; } }
   // worn gear the player redrew: swapped only while worn, sitting where it's drawn on its body part
@@ -1260,6 +1277,9 @@ RIG.docFromRig = function (rig, images) {
   if (rig.size) doc.size = typeof rig.size === 'number' ? { scale: rig.size } : { scale: rig.size.scale || 1, as: rig.size.as || '', height: rig.size.height || 0 };
   if (rig.hitbox) doc.hitbox = { scale: rig.hitbox.scale || 1 };
   RIG.PPU = doc.ppu;
+  if (rig.lastStand) { const L = rig.lastStand, v = L.video && images[L.video] && images[L.video].raw;
+    doc.lastStand = { fps: L.fps || 8, seconds: L.seconds || 0, volume: L.volume == null ? 1 : L.volume, pauseGame: L.pauseGame !== false, skippable: L.skippable !== false,
+      video: v ? { file: L.video.replace(/^laststand_/, ''), data: v } : null, images: (L.images || []).filter(f => images[f] && images[f].rgba).map(f => images[f]) }; }
   if (rig.sounds) for (const k in rig.sounds) doc.sounds[k] = [].concat(rig.sounds[k]).filter(f => images[f] && images[f].raw).map(f => ({ file: f.replace(/^snd_[^_]+_/, ''), data: images[f].raw }));
   const importAnims = (s, l) => {
     if (!s.animations) return;
@@ -1442,9 +1462,10 @@ RIG.writePSD = function (width, height, layers, big) {
 // ===================== project files (.luna): the whole editor document =====================
 const b64enc = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return (typeof btoa !== 'undefined' ? btoa(s) : Buffer.from(s, 'binary').toString('base64')); };
 const b64dec = (b) => { const s = typeof atob !== 'undefined' ? atob(b) : Buffer.from(b, 'base64').toString('binary'); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
-RIG.serialize = function (doc) {
+RIG.serialize = function (doc, light) { // light: the browser's autosave (too small for a last stand video)
   return JSON.stringify({ format: 'luna-ars-project', version: 1, doc }, (k, v) => {
     if (k.startsWith('_')) return undefined;
+    if (light && k === 'video' && v && v.data) return undefined;
     if (v instanceof Uint8ClampedArray) return { $b64: b64enc(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)), t: 'c' };
     if (v instanceof Uint8Array) return { $b64: b64enc(v), t: 'u' };
     return v;
@@ -1578,7 +1599,7 @@ RIG.Runtime = class {
     for (const c of this.chains) {
       const attachM = this.attachOf(c, state.frames); if (!attachM) continue;
       const root = M.pt(M.mul(attachM, M.T(c.offset.x, c.offset.y)), c.segs[0].local);
-      if (c.def.follow && RIG.FOLLOW[c.def.follow]) { this.follow(c, state.frames, dt); continue; }
+      if (c.def.follow && RIG.FOLLOW[c.def.follow]) { this.follow(c, state.frames, dt, attachM); continue; }
       if (!c.def.physics) { c.segs.forEach(s => { s.angle = s.def.restAngle || 0; s.shown = undefined; }); continue; }
       if (!c.init || (c.lastRoot && V.len(V.sub(root, c.lastRoot)) > 3)) this.reset(c, attachM);
       const blend = () => { const a = Math.min(1, this.acc / STEP); for (const s of c.segs) s.shown = s.angPrev === undefined ? s.angle : s.angPrev + deltaAngle(s.angPrev, s.angle) * a; };
@@ -1599,7 +1620,7 @@ RIG.Runtime = class {
     }
   }
   // "moves with": each piece bends like the matching game limb (same as the mod)
-  follow(c, frames, dt) {
+  follow(c, frames, dt, attachM) {
     const names = RIG.FOLLOW[c.def.follow];
     const ang = (m) => { const v = M.vec(m, { x: 1, y: 0 }); return Math.atan2(v.y, v.x) * 180 / Math.PI; };
     const bend = (a, b) => { let d = ang(frames[a]) - ang(frames[b]); while (d > 180) d -= 360; while (d < -180) d += 360; return d; };
@@ -1613,6 +1634,21 @@ RIG.Runtime = class {
       let diff = target - s.angle; while (diff > 180) diff -= 360; while (diff < -180) diff += 360;
       s.angle += diff * k;
     });
+    // "Touches the ground" works for these too (same as the mod): a piece whose tip would go into the floor lies on it
+    if (attachM && c.def.collide && c.def.collide.enabled !== false && this.groundY !== undefined && this.groundY !== null) {
+      const r = (c.def.collide.radius !== undefined ? c.def.collide.radius : 1.5) / (this.ppu || 8), floor = this.groundY + r;
+      let parent = M.mul(attachM, M.T(c.offset.x, c.offset.y));
+      for (const s of c.segs) {
+        const tip = this.restTip(parent, s, s.angle);
+        if (s.len > 1e-4 && tip.y < floor) {
+          const joint = M.pt(parent, s.local), h = joint.y - floor, onLine = Math.abs(h) < s.len, dx = onLine ? Math.sqrt(s.len * s.len - h * h) : s.len;
+          const a = [1, -1].map(sd => V.sang(s.dirLocal, M.ivec(parent, V.sub(onLine ? { x: joint.x + sd * dx, y: floor } : { x: joint.x + sd * s.len, y: joint.y }, joint))));
+          const pick = Math.abs(deltaAngle(s.angle, a[0])) <= Math.abs(deltaAngle(s.angle, a[1])) ? a[0] : a[1];
+          s.angle = s.angle + deltaAngle(s.angle, pick);
+        }
+        parent = M.mul(M.mul(parent, M.T(s.local.x, s.local.y)), M.R(s.angle));
+      }
+    }
   }
   simulate(c, m, alive, rootDelta, attachM) {
     const STEP = 1 / 60, t = this.time;
@@ -1631,7 +1667,7 @@ RIG.Runtime = class {
       const elast = m.elasticity * (1 + (m.elasticityFalloff - 1) * u);
       const stiff = m.stiffness * (1 + (m.stiffnessFalloff - 1) * u);
       const pinned = s.def.maxBend === 0; // 📌: never bends, wags or flaps
-      const rest = (s.def.restAngle || 0) + (pinned ? 0 :
+      const rest = (s.def.restAngle || 0) + (pinned ? 0 : (m.curl || 0) / c.segs.length +
         Math.sin(t * m.wagSpeed * Math.PI * 2 - i * m.wagPhase) * m.wagAmplitude * c.wagBlend
         + Math.sin(t * m.flapSpeed * Math.PI * 2 - i * m.flapPhase) * m.flapAmplitude * c.flapBlend);
       restAbs += rest;
@@ -1643,8 +1679,15 @@ RIG.Runtime = class {
       if (stiff > 0) { const maxDev = len * 2 * (1 - stiff); const d = V.sub(q, target); const dl = V.len(d); if (dl > maxDev) q = V.add(target, V.mul(d, maxDev / dl)); }
       let dq = V.sub(q, joint); if (V.len(dq) < 1e-5) dq = toTarget;
       q = V.add(joint, V.mul(V.norm(dq), len));
-      const bend = (s.def.maxBend !== undefined && s.def.maxBend >= 0) ? s.def.maxBend : m.maxBend;
-      const angOf = (pt) => { const ang0 = V.sang(s.dirLocal, M.ivec(parent, V.sub(pt, joint))); return rest + Math.max(-bend, Math.min(bend, deltaAngle(rest, ang0))); };
+      const own = s.def.maxBend !== undefined && s.def.maxBend >= 0;
+      let bend = own ? s.def.maxBend : m.maxBend;
+      // the chain's bend limit is shared out over its pieces (long tails curve instead of coiling), like the mod
+      const tb = m.totalBend !== undefined ? m.totalBend : 300, nSeg = c.segs.length;
+      if (!own && tb > 0 && nSeg * bend > tb) bend = Math.max(tb / nSeg, 6);
+      const swing = m.maxSwing !== undefined ? m.maxSwing : 14;
+      const angOf = (pt) => { const ang0 = V.sang(s.dirLocal, M.ivec(parent, V.sub(pt, joint))); let a2 = rest + Math.max(-bend, Math.min(bend, deltaAngle(rest, ang0)));
+        if (swing > 0) a2 = s.angle + Math.max(-swing, Math.min(swing, deltaAngle(s.angle, a2)));   // no whipping tips
+        return a2; };
       let ang = angOf(q);                       // bend limit first...
       q = this.restTip(parent, s, ang);
       // ...then "Touches the ground" (same as the mod): the tip is pushed up onto the floor, on the side it was
@@ -1653,21 +1696,26 @@ RIG.Runtime = class {
       if (c.def.collide && c.def.collide.enabled !== false && this.groundY !== undefined && this.groundY !== null) {
         const r = (c.def.collide.radius !== undefined ? c.def.collide.radius : 1.5) / (this.ppu || 8);
         const floor = this.groundY + r;
-        if (joint.y > this.groundY && q.y < floor + r * 0.5) {   // (a joint in the ground is left alone)
+        if (q.y < floor + r * 0.5) {
           touching = true;
           if (q.y < floor) {
             // the two places it can lie on the floor; take the one that bends it least from its drawn shape,
-            // and when both are about as good, the side it was already on (no flipping)
-            const h = joint.y - floor, dx = h > 0 && h < len ? Math.sqrt(len * len - h * h) : len;
-            const cand = [1, -1].map(sd => { const pt = h > 0 && h < len ? { x: joint.x + sd * dx, y: floor } : { x: joint.x + sd * len, y: joint.y };
-              const a2 = V.sang(s.dirLocal, M.ivec(parent, V.sub(pt, joint))); return { sd, a2, cost: Math.abs(deltaAngle(rest, a2)) }; });
-            const was = s.floorSide || Math.sign(s.p.x - joint.x) || 1;   // remembered even through brief lifts
-            cand.sort((A, B) => (Math.abs(A.cost - B.cost) < (s.floorSide ? 80 : 20) ? (A.sd === was ? -1 : 1) : A.cost - B.cost)); // only rolls over if the other side is far more natural
+            // and when both are about as good, the side it was already on (no flipping). A joint already in the
+            // ground (sitting, lying, a piece before it dipped) points up out of it onto the floor, so the rest of
+            // the tail can't follow it under.
+            const h = joint.y - floor, onLine = Math.abs(h) < len, dx = onLine ? Math.sqrt(len * len - h * h) : len;
+            const cand = [1, -1].map(sd => { const pt = onLine ? { x: joint.x + sd * dx, y: floor } : { x: joint.x + sd * len, y: joint.y };
+              const a2 = V.sang(s.dirLocal, M.ivec(parent, V.sub(pt, joint)));
+              return { sd, a2, near: Math.abs(deltaAngle(s.angle, a2)), shape: Math.abs(deltaAngle(rest, a2)) }; });
+            // stay on the side nearest where the piece is (no flipping over), unless that leaves it badly folded back
+            // against its drawn shape: then it rolls over to the other side
+            cand.sort((A, B) => A.near - B.near);
+            if (!s.floorSide && cand[0].shape - cand[1].shape > 120) cand.reverse();   // (only when it first lands; once lying it stays put)
             s.floorSide = cand[0].sd;
             ang = ang + deltaAngle(ang, cand[0].a2);   // the floor wins over the bend limit (otherwise it sinks in)
           }
           const sm = s.angle + deltaAngle(s.angle, ang) * 0.35;   // ease in while lying down
-          if (this.restTip(parent, s, sm).y >= this.groundY - r * 0.5) ang = sm;   // (may dip into the floor a hair while it eases)
+          if (this.restTip(parent, s, sm).y >= this.groundY - r) ang = sm;   // (may dip one thickness into the floor for a moment while it eases, instead of snapping)
         }
       }
       s.resting = touching;

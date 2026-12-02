@@ -1,6 +1,13 @@
-# Luna Advanced Rig Systems Editor - Casualties Release V1.0
+# Luna Advanced Rig Systems Editor - Casualties Release V1.1
 
-## What's new in V1.0
+## What's new in V1.1
+* **Ground and walls** has its own section for every moving part (tails, ears, hair, and parts that move with a limb), with a **Thickness** slider; the Test tab draws the thickness as circles.
+* **Long tails and ears:** **Curl**, **Whole bend limit** and **Swing speed limit** sliders, and presets: Relaxed droop, Husky curl, Drags on the ground, Long ears. Set *Whole bend limit* to 0 for the old, unlimited bending.
+* **Health screen:** a part's box fits its visible art, so you click exactly what you see (no more grabbing a big transparent box).
+* **Last stand screen:** your own last stand video or pictures (Character panel), and heartbeat / drone sounds (Sounds).
+* Exports carry a small look file for Casualties: Together's look-only viewer (made by the mod, nothing to do).
+
+## What was new in V1.0
 - **Character picker:** the game template now holds Experiment, Milky and Dune; pick which one to build on (next to the template badge). Rigs remember it.
 - **Works like a limb** (on a moving part): *Moves with* an arm or leg, *Holds items*, *Is a head* (eyes + mouth art), *Touches the ground*.
 - **Body size and hitboxes** in the Character section.

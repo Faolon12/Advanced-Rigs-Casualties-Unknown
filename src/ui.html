@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Luna Advanced Rig Systems – Editor (Casualties Release V1.0)</title>
+<title>Luna Advanced Rig Systems – Editor (Casualties Release V1.1)</title>
 <style>
 :root{--bg:#15161a;--panel:#1d1f25;--panel2:#252830;--line:#33363f;--text:#e6e6ea;--dim:#9a9caa;--acc:#e0475b;--acc2:#8f5bff;--ok:#4cc38a;--warn:#e9b44c}
 /* optional themes (Theme menu in the header); the pride ones also get their flag as a stripe under the header */
@@ -52,6 +52,7 @@ h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)
 .tabs .sep{width:1px;height:20px;background:var(--line);margin:0 4px}
 #stage{position:relative;min-height:0;overflow:hidden;background:#0e0f12}
 #dope{position:absolute;left:0;right:0;bottom:0;height:206px;background:rgba(12,14,17,.96);border-top:1px solid var(--line);display:flex;flex-direction:column}
+#dope .dopeGrip{height:6px;margin-top:-3px;cursor:ns-resize;flex:none}#dope .dopeGrip:hover{background:var(--acc)}
 #dope .dopeBar{display:flex;gap:4px;align-items:center;flex-wrap:wrap;padding:5px 8px;border-bottom:1px solid var(--line)}
 #dope .dopeBar button{padding:3px 7px}
 #dope .dopeBar .sp{width:8px}
@@ -178,7 +179,7 @@ aside.right{overflow-x:hidden}
 <body>
 <div id="app">
 <header>
-  <h1>Luna Advanced Rig Systems <span>Editor</span> <small style="color:var(--dim);font-weight:400;font-size:11px">Casualties Release V1.0</small></h1>
+  <h1>Luna Advanced Rig Systems <span>Editor</span> <small style="color:var(--dim);font-weight:400;font-size:11px">Casualties Release V1.1</small></h1>
   <button id="btnOpen" class="primary">Open…</button>
   <input id="file" type="file" multiple accept=".psd,.psb,.png,.json,.luna" hidden>
   <button id="btnSave" title="Save this character as a project file (.luna) to keep working on it later. Open… loads it back.">Save</button>
@@ -249,6 +250,7 @@ aside.right{overflow-x:hidden}
     </div>
     <div id="stage"><canvas id="cv"></canvas>
       <div id="dope" style="display:none">
+        <div class="dopeGrip" id="dopeGrip" title="Drag to make the timeline taller or shorter"></div>
         <div class="dopeBar">
           <span class="seg3"><button data-amode="off" title="Use the game's animation as it is">Game default</button><button data-amode="add" title="Keep the game's animation and add your changes on top">Adjust</button><button data-amode="replace" title="Pose it yourself: keyed bones use your poses instead of the game's">Replace</button></span>
           <span class="sp"></span>

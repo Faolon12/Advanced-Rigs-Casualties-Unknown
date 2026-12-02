@@ -59,7 +59,7 @@ const AUTOSAVE = 'luna-ars-autosave';
 let lastAuto = '';
 setInterval(() => {
   if (!doc || !doc.layers.length) return;
-  try { const t = RIG.serialize(doc); if (t !== lastAuto) { localStorage.setItem(AUTOSAVE, t); localStorage.setItem(AUTOSAVE + '-time', String(Date.now())); lastAuto = t; } } catch (e) { /* storage full or blocked: the Save button still works */ }
+  try { const t = RIG.serialize(doc, true); if (t !== lastAuto) { localStorage.setItem(AUTOSAVE, t); localStorage.setItem(AUTOSAVE + '-time', String(Date.now())); lastAuto = t; } } catch (e) { /* storage full or blocked: the Save button still works */ }
 }, 15000);
 function autosaveInfo() { try { const t = localStorage.getItem(AUTOSAVE + '-time'); return t && localStorage.getItem(AUTOSAVE) ? new Date(+t) : null; } catch (e) { return null; } }
 function restoreAutosave() { try { setDoc(RIG.deserialize(localStorage.getItem(AUTOSAVE))); window.dispatchEvent(new Event('rig-recovered')); toast('Back where you left off: ' + doc.name); } catch (e) { toast('Could not restore: ' + e.message); } }
@@ -91,7 +91,7 @@ async function openFiles(list) {
     } else if (json) {
       const rig = JSON.parse(await json.text());
       const images = {}; for (const f of pngs) images[f.name] = await decodePng(f);
-      for (const f of files.filter(f => /\.(wav|ogg|mp3)$/i.test(f.name))) images[f.name] = { raw: new Uint8Array(await f.arrayBuffer()) };
+      for (const f of files.filter(f => /\.(wav|ogg|mp3|mp4|webm)$/i.test(f.name))) images[f.name] = { raw: new Uint8Array(await f.arrayBuffer()) };
       doc = RIG.docFromRig(rig, images);
       toast('Opened rig ' + doc.name);
     } else if (pngs.length) {
@@ -748,13 +748,17 @@ function applyPreset(ch, name) {
   ch.preset = name; const p = RIG.PRESETS[name];
   if (!p) { ch.physics = false; return; }
   ch.physics = true; Object.assign(ch.motion, p);
+  if (name === 'Drags on the ground') ch.collide = Object.assign({ radius: 1.5 }, ch.collide || {}, { enabled: true });   // it's the point of it
 }
 const SLIDERS = [
   ['damping', 'Damping', 0, 0.6, 0.01, 'Calmer ↔ bouncier'], ['elasticity', 'Springiness', 0, 0.6, 0.01, 'Pull back to the drawn shape'],
   ['elasticityFalloff', 'Spring at tip', 0.05, 1.5, 0.05, 'Lower = looser, whippier tip'], ['stiffness', 'Stiffness', 0, 1, 0.01, 'How far it can be pushed out of shape'],
-  ['stiffnessFalloff', 'Stiffness at tip', 0.05, 1.5, 0.05, ''], ['gravity', 'Gravity', 0, 12, 0.1, 'Droop'],
+  ['stiffnessFalloff', 'Stiffness at tip', 0.05, 1.5, 0.05, ''], ['gravity', 'Gravity', 0, 25, 0.1, 'Droop: higher hangs lower and lies on the ground more'],
   ['drag', 'Air drag', 0, 8, 0.1, 'Trails behind when moving'], ['inertia', 'Follow body', 0, 1, 0.01, '1 = moves stiffly with the body'],
-  ['maxBend', 'Max bend°', 0, 120, 1, 'Per piece'], ['wagAmplitude', 'Wag°', 0, 40, 0.5, 'Idle wag'], ['wagSpeed', 'Wag speed', 0, 5, 0.05, 'Per second'],
+  ['maxBend', 'Max bend°', 0, 180, 1, 'Per piece'], ['curl', 'Curl°', -360, 360, 5, 'How far the whole tail curls, shared over its pieces: a husky tail over the back (or the other way), a hanging curve. Looks the same however many pieces it has'],
+  ['totalBend', 'Whole bend limit°', 0, 720, 5, 'The whole chain bends at most this much, spread over its pieces, so long tails curve instead of coiling. 0 = no limit'],
+  ['maxSwing', 'Swing speed limit°', 0, 60, 1, 'How fast a piece may swing (degrees per 1/60 s). Lower = calmer, no whipping tips on long tails. 0 = no limit'],
+  ['wagAmplitude', 'Wag°', 0, 40, 0.5, 'Idle wag'], ['wagSpeed', 'Wag speed', 0, 5, 0.05, 'Per second'],
   ['wagPhase', 'Wag wave', 0, 2, 0.05, 'Delay toward the tip'], ['wagWhileMoving', 'Wag when running', 0, 1, 0.05, ''],
   ['flapAmplitude', 'Flap°', 0, 70, 1, 'Wing beat'], ['flapSpeed', 'Flap speed', 0, 6, 0.05, 'Beats per second'], ['flapPhase', 'Flap wave', 0, 2, 0.05, '']
 ];
@@ -1065,7 +1069,7 @@ function hitPointerMove(sx, sy) {
 }
 function hitInspector() {
   const G = RIG.GAME, hasT = G && (G.tpl.limbs || []).some(l => l.hit && l.hit.length);
-  let h = `<h2>Hitboxes</h2><div class="sec muted">Where each body part can be hit in game (bullets, bites, falls on that part). <b style="color:#4cc38a">Green</b>: the game's. <b style="color:#e0475b">Red</b>: yours. The dashed box is the body that walks, jumps and fits through gaps: its height is the <b>Height</b> in the Rig tab.${hasT ? '' : '<br><br>Your game template is from before hit areas were recorded, so the green boxes are each part’s picture size. Start the game once with the newest mod to record the real ones.'}<br><br>Used where <b>Custom hitboxes</b> is allowed in game (the host decides in multiplayer).</div>`;
+  let h = `<h2>Hitboxes</h2><div class="sec muted">Where each body part can be hit in game (bullets, bites, falls on that part). <b style="color:#4cc38a">Green</b>: the game's. <b style="color:#e0475b">Red</b>: yours. The dashed box is the body that walks, jumps and fits through gaps: its height is the <b>Height</b> in the Rig tab.${hasT ? '' : '<br><br>Your game template is from before hit areas were recorded, so the green boxes are each part’s picture size. Start the game once with the newest mod to record the real ones.'}<br><br>⚠ Your red boxes are exported with the character, and the game's own (green) always stay as the fallback: yours are only used where <b>Custom hitboxes</b> is allowed in game (the host decides in multiplayer, and it's always off when someone in the game doesn't have the mod, or with Casualties: Together's look-only viewer). Everywhere else the game's own hitboxes are used, so your character always works.</div>`;
   h += `<div class="sec">${RIG.PARTS.map(p => `<button data-hbsel="${p}" class="${HB.sel === p ? 'on' : ''}" style="margin:2px">${esc(RIG.PART_LABEL[p] || p)}${doc.hitboxes && doc.hitboxes[p] ? ' •' : ''}</button>`).join('')}</div>`;
   if (!HB.sel) return h + '<div class="sec muted">Click a part on the left, or in the list.</div>';
   const c = (doc.hitboxes || {})[HB.sel], g = hbGame(HB.sel) || { w: 0, h: 0, x: 0, y: 0 }, s = c || g;
@@ -1174,11 +1178,18 @@ function renderInspector() {
         ${hh.eyes ? `<div class="row" title="Canvas pixels: where the middle of the eyes sits on this head"><label>Eyes at</label>x <input id="chEyeX" type="number" step="0.5" style="width:64px" value="${hh.eyesPoint ? hh.eyesPoint.x : 0}"> y <input id="chEyeY" type="number" step="0.5" style="width:64px" value="${hh.eyesPoint ? hh.eyesPoint.y : 0}"></div>
         <div class="row"><label>Eye size</label><input type="range" id="chEyeS" min="0.5" max="2" step="0.05" value="${hh.eyesScale || 1}"><span class="v">${Math.round((hh.eyesScale || 1) * 100)}%</span></div>` : ''}
         <div class="row"><label>Mouth moves</label><input id="chHeadMouth" type="checkbox" ${hh.mouth !== false ? 'checked' : ''}><span class="muted">${mouths.length ? mouths.map(m => `<span class="pill">${m}</span>`).join(' ') : 'add art: a layer\'s role → <i>' + esc(ch.name) + ': mouth open</i>'}</span></div>`; })() : ''}
-      <div class="row" title="Its pieces stay out of the ground: a tail lies on the floor when you lie down, a slug body drags along it. Needs Physics on."><label>Touches the ground</label><input id="chCollide" type="checkbox" ${co.enabled ? 'checked' : ''} ${ch.physics && !fo ? '' : 'disabled'}><span class="muted">${ch.physics && !fo ? 'collision' : 'needs Physics on'}</span></div>
-      ${co.enabled && ch.physics && !fo ? `<div class="row"><label>Gap to ground</label><input type="range" id="chColR" min="0" max="6" step="0.5" value="${co.radius !== undefined ? co.radius : 1.5}"><span class="v">${co.radius !== undefined ? co.radius : 1.5}px</span></div>` : ''}
+      </div>`;
+    }
+    {   // touching the ground: for anything that moves (its own physics, or moving with a limb)
+      const co = ch.collide || {}, moves = ch.physics || !!ch.follow;
+      h += `<h2>Ground and walls</h2><div class="sec">
+      <div class="row" title="Its pieces stay out of the ground and walls: a tail lies on the floor when you sit or lie down, drags along it, and doesn't go through walls or steps."><label>Touches the ground</label><input id="chCollide" type="checkbox" ${co.enabled ? 'checked' : ''} ${moves ? '' : 'disabled'}><span class="muted">${moves ? (co.enabled ? 'stays out of the ground and walls' : 'goes through the ground') : 'only for parts that move (pick a style above)'}</span></div>
+      ${co.enabled && moves ? `<div class="row" title="How thick it is against the ground: the dashed outline in the Test tab"><label>Thickness</label><input type="range" id="chColR" min="0" max="8" step="0.5" value="${co.radius !== undefined ? co.radius : 1.5}"><span class="v">${co.radius !== undefined ? co.radius : 1.5}px</span></div>` : ''}
+      ${co.enabled && ch.follow ? '<div class="muted">Moves with a limb: in game it stays out of the ground too (the Test tab shows it following the limb only).</div>' : ''}
       </div>`;
     }
     if (ch.physics && !ch.follow) {
+      for (const k in RIG.MOTION_DEFAULTS_11) if (ch.motion[k] === undefined) ch.motion[k] = RIG.MOTION_DEFAULTS_11[k];
       h += `<h2>Motion</h2><div class="sec">` + SLIDERS.map(([k, label, mn, mx, st, tip]) =>
         `<div class="row" title="${tip}"><label>${label}</label><input type="range" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${ch.motion[k]}"><span class="v" id="v_${k}">${(+ch.motion[k]).toFixed(st < 1 ? 2 : 0)}</span></div>`).join('') +
         `<div class="row"><label>Flap when</label><select id="chFlapWhen">${['never', 'air', 'always'].map(o => `<option ${o === ch.motion.flapWhen ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
@@ -1216,7 +1227,7 @@ function renderInspector() {
     <div class="row"><label>Hide game tail</label><input type="checkbox" id="hideTail" ${doc.hideVanillaTail ? 'checked' : ''}></div>
     <div class="row" title="How tall your character is in game, in the game's units. Everything scales with it: the art, the body, the hitboxes, steps and ledges."><label>Height</label><input type="range" id="szH" min="2.1" max="8.3" step="0.05" value="${RIG.heightOf(doc).toFixed(2)}"><input type="number" id="szHn" min="2.1" max="8.3" step="0.05" value="${RIG.heightOf(doc).toFixed(2)}" style="width:62px"></div>
     <div class="row"><label></label>${['experiment', 'milky', 'dune'].map(k => `<button data-szh="${k}" style="margin:1px">${SPECIES_NAMES[k] || k} ${RIG.speciesHeight(k)}</button>`).join('')}</div>
-    ${(() => { const H = RIG.heightOf(doc), lo = Math.min(...['experiment', 'milky', 'dune'].map(RIG.speciesHeight)), hi = Math.max(...['experiment', 'milky', 'dune'].map(RIG.speciesHeight)); return H < lo - 0.001 || H > hi + 0.001 ? '<div class="muted">Shorter than Milky or taller than Dune needs <b>Any size</b> turned on in game (the host decides in multiplayer); otherwise the nearest allowed height is used.</div>' : ''; })()}
+    ${(() => { const H = RIG.heightOf(doc), lo = Math.min(...['experiment', 'milky', 'dune'].map(RIG.speciesHeight)), hi = Math.max(...['experiment', 'milky', 'dune'].map(RIG.speciesHeight)); return H < lo - 0.001 || H > hi + 0.001 ? '<div class="muted">⚠ Shorter than Milky or taller than Dune: with <b>Any size</b> off in game (the host decides in multiplayer, and it is always off when someone in the game doesn\'t have the mod) your character is still <b>drawn</b> at this height, but <b>plays</b> like the nearest allowed height: the game\'s normal hitboxes, gaps and ledges.</div>' : ''; })()}
     <div class="row" title="How easy the body parts are to hit, compared to the game's own. Only used where 'Custom hitboxes' is allowed in game (the host decides in multiplayer)."><label>Hitboxes</label><input type="range" id="hbScale" min="0.5" max="1.5" step="0.05" value="${(doc.hitbox || {}).scale || 1}"><span class="v">${Math.round(((doc.hitbox || {}).scale || 1) * 100)}%</span></div>
     <div class="row"><label>Art scale</label><select id="artScale" title="How many times bigger than the game's own sprites your art is drawn. Bigger art stays sharp in game (exported with more pixels per unit).">${[1, 2, 3, 4, 5, 6, 8].map(k => `<option value="${k}" ${Math.round((doc.ppu || 8) / 8) === k ? 'selected' : ''}>${k}× ${k === 1 ? '(game size)' : 'HD'}</option>`).join('')}</select>${(doc.ppu || 8) > 8 ? '<button id="artShrink" title="Shrink every layer pixel-perfectly to the game\'s own size">Shrink to 1×</button>' : ''}</div>
     ${gearBox()}
@@ -1225,6 +1236,7 @@ function renderInspector() {
     ${Object.keys(doc.spriteSwaps).length ? `<details><summary>show them</summary>${Object.keys(doc.spriteSwaps).sort().map(k => `<div class="seg"><span>${esc(k)}</span><button data-swapdel="${esc(k)}" title="Remove this sprite">✕</button></div>`).join('')}</details>` : ''}
     <div class="row"><label>Sounds</label><span class="pill">${Object.keys(doc.sounds || {}).length} replaced</span></div>
     ${soundsInspector()}
+    ${lastStandInspector()}
     <div class="muted">Skin swaps replace the game's own sprites by name (add experiment*.png files with <i>Add images…</i>).</div>
   </div>`;
   box.innerHTML = h;
@@ -1276,7 +1288,7 @@ function renderInspector() {
     const es = $('#chEyeS'); if (es) es.oninput = (e) => { ch.head.eyesScale = +e.target.value; es.nextElementSibling.textContent = Math.round(ch.head.eyesScale * 100) + '%'; };
     const hm = $('#chHeadMouth'); if (hm) hm.onchange = (e) => { ch.head.mouth = e.target.checked; };
     const cc = $('#chCollide'); if (cc) cc.onchange = (e) => { ch.collide = Object.assign({ radius: 1.5 }, ch.collide || {}, { enabled: e.target.checked }); refresh(); };
-    const cr = $('#chColR'); if (cr) cr.oninput = (e) => { ch.collide.radius = +e.target.value; cr.nextElementSibling.textContent = ch.collide.radius + 'px'; };
+    const cr = $('#chColR'); if (cr) cr.oninput = (e) => { ch.collide.radius = +e.target.value; cr.nextElementSibling.textContent = ch.collide.radius + 'px'; draw(); };
     const inn = $('#injName'); if (inn) inn.oninput = (e) => { ch.injury.name = e.target.value; };
     bindGroupsBox(ch);
     const it = $('#injTear'); if (it) it.onchange = (e) => { ch.injury.tearOff = e.target.checked; startTestIfOpen(); };
@@ -1316,7 +1328,7 @@ function renderInspector() {
   $('#hideTail').onchange = (e) => { doc.hideVanillaTail = e.target.checked; };
   $('#artScale').onchange = (e) => { pushUndo(); doc.ppu = 8 * +e.target.value; syncPpu(); if (doc.layers.some(l => l.role.type === 'part')) RIG.autoAlign(doc); refresh(); startTestIfOpen(); toast('Art scale ' + e.target.value + '×: the game skeleton now matches art drawn at that size.'); };
   const ash = $('#artShrink'); if (ash) ash.onclick = () => { if (!confirm('Shrink every layer to the game\'s own size (pixel-perfect, ' + (doc.ppu / 8) + '× smaller)? Ctrl+Z undoes it.')) return; pushUndo(); RIG.resizeArt(doc, 8 / doc.ppu); imgCache.clear(); fitView(); refresh(); startTestIfOpen(); };
-  bindSounds();
+  bindSounds(); bindLastStand();
   const da = $('#dlAll'); if (da) da.onclick = () => downloadAllLayers();
   const dp = $('#dlPsd'); if (dp) dp.onclick = () => exportPsd(false); const db = $('#dlPsb'); if (db) db.onclick = () => exportPsd(true);
   const up = $('#upPsd'); if (up) up.onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.psd,.psb'; inp.onchange = async () => { const f = inp.files[0]; if (f) await updateFromPsdFile(f); }; inp.click(); };
@@ -1676,7 +1688,9 @@ function restoreSnap(snap) {
   const keepTab = tab; doc = RIG.deserialize(snap); imgCache.clear(); selLayer = null; selChain = null; selSet.clear(); refresh(); if (keepTab === 'test' || keepTab === 'gear') startTest();
 }
 document.addEventListener('keydown', (e) => {
-  const typing = /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '');
+  const ae = document.activeElement || {}, tag = ae.tagName || '';
+  const typing = tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && /^(text|number|search|email|url|password)$/i.test(ae.type || 'text'));
+  // (a slider, checkbox or colour box that was just clicked isn't typing: Ctrl+Z still undoes)
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); return; }
   if ((e.ctrlKey || e.metaKey) && !typing && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redo(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && tab === 'rig' && doc && selLayer) { const list = selSet.size > 1 ? selectedLayers() : [RIG.layer(doc, selLayer)].filter(Boolean); if (list.length) { e.preventDefault(); deleteLayers(list); } }
@@ -1975,8 +1989,8 @@ cv.addEventListener('pointermove', (e) => {
   if (tab === 'inv') { invPointerMove(sx, sy); return; }
   if (tab === 'hit') { hitPointerMove(sx, sy); return; }
   if (tab === 'health') {
-    if (hsResize) { const d1 = Math.hypot(sx - hsResize.cx, sy - hsResize.cy); hsSetSize(hsResize.key, Math.round(hsResize.s0 * d1 / hsResize.d0 * 20) / 20); draw(); }
-    else if (hsDrag) { const e2 = hsEntry(hsDrag.key); e2.x = Math.round(hsDrag.x0 + (sx - hsDrag.sx) / hsDrag.z); e2.y = Math.round(hsDrag.y0 - (sy - hsDrag.sy) / hsDrag.z); if (e2.mirror === undefined) e2.mirror = hsDrag.mirror; draw(); }
+    if (hsResize) { if (!hsResize.undone) { hsResize.undone = true; pushUndo(); } const d1 = Math.hypot(sx - hsResize.cx, sy - hsResize.cy); hsSetSize(hsResize.key, Math.round(hsResize.s0 * d1 / hsResize.d0 * 20) / 20); draw(); }
+    else if (hsDrag) { if (!hsDrag.undone) { hsDrag.undone = true; pushUndo(); } const e2 = hsEntry(hsDrag.key); e2.x = Math.round(hsDrag.x0 + (sx - hsDrag.sx) / hsDrag.z); e2.y = Math.round(hsDrag.y0 - (sy - hsDrag.sy) / hsDrag.z); if (e2.mirror === undefined) e2.mirror = hsDrag.mirror; draw(); }
     else cv.style.cursor = hsCornerAt(sx, sy) ? 'nwse-resize' : hsAt(sx, sy) ? 'move' : 'default';
     return;
   }
@@ -2026,7 +2040,7 @@ cv.addEventListener('wheel', (e) => {
   if (tab === 'inv') { invWheel(sx, sy, e.deltaY < 0); return; }
   if (tab === 'health') { // scroll over a part = resize it
     const hit = hsAt(sx, sy); if (!hit) return;
-    selHs = hit.it.key; hsSetSize(hit.it.key, Math.round((hit.it.size || 1) * (e.deltaY < 0 ? 1.05 : 1 / 1.05) * 100) / 100); renderInspector(); draw(); return;
+    selHs = hit.it.key; hsUndo(); hsSetSize(hit.it.key, Math.round((hit.it.size || 1) * (e.deltaY < 0 ? 1.05 : 1 / 1.05) * 100) / 100); renderInspector(); draw(); return;
   }
   const before = toCanvas(sx, sy); view.zoom = Math.max(1, Math.min(48, view.zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
   view.panX = sx - before.x * view.zoom; view.panY = sy - before.y * view.zoom; draw();
@@ -2416,7 +2430,14 @@ function bindAnimateTab() {
   fillAnimClips(); updateDopeBar(); drawDope();
 }
 // ---- the timeline (dope sheet)
-const DOPE = { label: 118, ruler: 20, row: 17 };
+const DOPE = { label: 118, ruler: 20, row: 17, scroll: 0 };   // scroll: rows scrolled up (px), for characters with many parts
+// keeps the scroll inside the rows there are (and the selected bone in view when asked)
+function dopeClamp(G, bones, showBone) {
+  const view = G.H - DOPE.ruler, total = bones.length * DOPE.row, max = Math.max(0, total - view);
+  if (showBone) { const i = bones.findIndex(b => b.bone === showBone); if (i >= 0) { const y = i * DOPE.row; if (y < DOPE.scroll) DOPE.scroll = y; else if (y + DOPE.row > DOPE.scroll + view) DOPE.scroll = y + DOPE.row - view; } }
+  DOPE.scroll = Math.max(0, Math.min(max, DOPE.scroll));
+  return { view, total, max };
+}
 function dopeGeom() {
   const cvs = $('#dopeCv'); const d = window.devicePixelRatio || 1; const r = cvs.getBoundingClientRect();
   if (cvs.width !== Math.round(r.width * d) || cvs.height !== Math.round(r.height * d)) { cvs.width = Math.round(r.width * d); cvs.height = Math.round(r.height * d); }
@@ -2439,9 +2460,13 @@ function drawDope() {
   g.fillStyle = P.sheet; g.fillRect(0, 0, G.W, DOPE.ruler);
   if (L > 0) { const step = L > 4 ? 1 : L > 1.5 ? 0.25 : 0.1; for (let t = 0; t <= L + 1e-6; t += 1 / fps) { const x = G.tx(t); const major = Math.abs(t / step - Math.round(t / step)) < 1e-3; g.strokeStyle = major ? P.groundLine : P.grid; g.beginPath(); g.moveTo(x + .5, major ? 4 : 12); g.lineTo(x + .5, DOPE.ruler); g.stroke(); if (major) { g.fillStyle = P.text; g.fillText(t.toFixed(step < 1 ? 2 : 0), x + 3, 8); } } }
   else { g.fillStyle = P.text; g.fillText('single pose', G.x0, 10); }
-  // rows
+  // rows (they scroll under the ruler: mouse wheel, or the bar on the right)
+  if (AS.bone !== DOPE.lastBone) { DOPE.lastBone = AS.bone; dopeClamp(G, bones, AS.bone); }
+  const sc = dopeClamp(G, bones);
+  g.save(); g.beginPath(); g.rect(0, DOPE.ruler, G.W, G.H - DOPE.ruler); g.clip();
   bones.forEach((b, i) => {
-    const y = DOPE.ruler + i * DOPE.row;
+    const y = DOPE.ruler + i * DOPE.row - DOPE.scroll;
+    if (y + DOPE.row < DOPE.ruler || y > G.H) return;
     g.fillStyle = b.bone === AS.bone ? 'rgba(195,39,47,.18)' : (i % 2 ? 'rgba(255,255,255,.02)' : 'transparent'); g.fillRect(0, y, G.W, DOPE.row);
     g.fillStyle = b.bone === AS.bone ? '#fff' : P.text; g.fillText((RIG.PART_LABEL[b.part] || b.part).slice(0, 18), 8, y + DOPE.row / 2);
     const keys = a && a.bones && a.bones[b.bone] || [];
@@ -2451,19 +2476,26 @@ function drawDope() {
       g.fillStyle = AS.sel.has(k) ? '#ffcf4a' : (mode === 'off' ? '#555' : mode === 'replace' ? '#e0475b' : '#4cc38a'); g.fill(); g.strokeStyle = '#000'; g.stroke();
     }
   });
+  g.restore();
+  if (sc.max > 0) {   // scroll bar: where you are among all the parts
+    const bh = Math.max(16, sc.view * sc.view / sc.total), by = DOPE.ruler + (sc.view - bh) * DOPE.scroll / sc.max;
+    g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(G.W - 8, DOPE.ruler, 8, sc.view);
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(G.W - 7, by, 6, bh);
+  }
   // playhead
   const px = L > 0 ? G.tx(AS.t) : G.x0; g.strokeStyle = '#e0475b'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(px, 0); g.lineTo(px, G.H); g.stroke(); g.lineWidth = 1;
   $('#dpTime').textContent = AS.t.toFixed(2) + ' / ' + L.toFixed(2) + ' s · frame ' + Math.round(AS.t * fps);
 }
 function dopeHit(ev) {
   const G = dopeGeom(), r = G.cvs.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
-  const bones = bonesOfClip(), a = animEntry(); const row = Math.floor((y - DOPE.ruler) / DOPE.row);
+  const bones = bonesOfClip(), a = animEntry(); const row = Math.floor((y - DOPE.ruler + DOPE.scroll) / DOPE.row);
   let key = null, bone = row >= 0 && row < bones.length ? bones[row].bone : null;
   if (bone && a && a.bones && a.bones[bone]) for (const k of a.bones[bone]) { const kx = G.L > 0 ? G.tx(k.t) : G.x0 + 6; if (Math.abs(kx - x) < 7) { key = k; break; } }
   return { G, x, y, bone, key, inLabels: x < DOPE.label, inRuler: y < DOPE.ruler };
 }
 $('#dopeCv').addEventListener('pointerdown', (ev) => {
   const h = dopeHit(ev); $('#dopeCv').setPointerCapture(ev.pointerId); AS.playing = false;
+  if (h.x > h.G.W - 10 && h.y > DOPE.ruler) { AS.dopeDrag = { type: 'bar' }; dopeBarTo(h); return; }   // the scroll bar
   if (h.bone && (h.inLabels || h.key)) AS.bone = h.bone;
   if (h.key) {
     if (ev.shiftKey) { if (AS.sel.has(h.key)) AS.sel.delete(h.key); else AS.sel.add(h.key); } else if (!AS.sel.has(h.key)) { AS.sel.clear(); AS.sel.add(h.key); }
@@ -2473,6 +2505,7 @@ $('#dopeCv').addEventListener('pointerdown', (ev) => {
 });
 $('#dopeCv').addEventListener('pointermove', (ev) => {
   if (!AS.dopeDrag) return; const h = dopeHit(ev);
+  if (AS.dopeDrag.type === 'bar') { dopeBarTo(h); return; }
   if (AS.dopeDrag.type === 'scrub') { AS.t = h.G.xt(h.x); drawDope(); return; }
   const fps = clipFps(), L = clipLen(); if (L <= 0) return;
   const dt = (h.x - AS.dopeDrag.x0) / (h.G.x1 - h.G.x0) * L;
@@ -2480,6 +2513,20 @@ $('#dopeCv').addEventListener('pointermove', (ev) => {
   drawDope();
 });
 $('#dopeCv').addEventListener('pointerup', () => { if (AS.dopeDrag && AS.dopeDrag.type === 'keys') { const a = animEntry(); if (a) for (const b in a.bones) a.bones[b].sort((p, q) => p.t - q.t); } AS.dopeDrag = null; renderInspector(); });
+// the timeline's height: drag its top edge (remembered)
+(() => {
+  const grip = $('#dopeGrip'), box = $('#dope'); if (!grip || !box) return;
+  try { const h = +localStorage.getItem('luna-ars-dopeH'); if (h >= 120) box.style.height = h + 'px'; } catch (e) { }
+  grip.addEventListener('pointerdown', (ev) => {
+    grip.setPointerCapture(ev.pointerId); const y0 = ev.clientY, h0 = box.getBoundingClientRect().height, max = box.parentElement.getBoundingClientRect().height * 0.8;
+    const mv = (e) => { box.style.height = Math.max(120, Math.min(max, h0 + (y0 - e.clientY))) + 'px'; drawDope(); };
+    const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); try { localStorage.setItem('luna-ars-dopeH', String(Math.round(box.getBoundingClientRect().height))); } catch (e) { } };
+    grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up);
+  });
+})();
+// mouse wheel scrolls the parts; dragging the bar on the right too
+function dopeBarTo(h) { const sc = dopeClamp(h.G, bonesOfClip()); DOPE.scroll = (h.y - DOPE.ruler) / Math.max(1, sc.view) * sc.total - sc.view / 2; drawDope(); }
+$('#dopeCv').addEventListener('wheel', (ev) => { ev.preventDefault(); DOPE.scroll += ev.deltaY > 0 ? DOPE.row * 3 : -DOPE.row * 3; drawDope(); }, { passive: false });
 $('#dopeCv').addEventListener('dblclick', (ev) => { const h = dopeHit(ev); if (!h.bone || h.inLabels) return; pushUndo(); AS.t = h.G.xt(h.x); AS.bone = h.bone; setKey(h.bone, {}); renderInspector(); });
 document.querySelectorAll('[data-amode]').forEach(b => b.onclick = () => setAnimMode(b.dataset.amode));
 $('#dpFirst').onclick = () => { AS.t = 0; AS.playing = false; renderInspector(); };
@@ -2543,8 +2590,11 @@ function moveConsts(T) {
   const g = RIG.GAME && RIG.GAME.tpl && RIG.GAME.tpl.body;
   if (!g || !gameMode()) return Object.assign({}, MOVE, { wallSlide: MOVE.wallSlide, footBottom: 2.415 + 0.7 });
   const cs = g.colSize || [1.6, 5], er = g.edgeRadius || 0.1, m = g.mass >= 1 ? g.mass : 50; // a template saved while ragdolled has the game's ragdoll mass (0.01): use the standing body's
-  return { maxSpeed: g.maxSpeed, walkSpeed: g.maxSpeed * 0.5, crouchSpeed: g.maxSpeed * 0.5, moveForce: g.moveForce / m, slowdown: g.slowdownAmount,
-    gravity: Math.abs(g.gravity || 55), jumpSpeed: g.jumpSpeed, wallSlide: g.wallSlideSlowdown * (1 / (1 + (T ? T.slidTime || 0 : 0) * 0.35)),
+  // (a number missing from an older or partial template falls back to the game's own, never NaN: that froze the test
+  // character in the air, so "flap in the air" parts flapped while standing)
+  const n = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d, ms = n(g.maxSpeed, 25);
+  return { maxSpeed: ms, walkSpeed: ms * 0.5, crouchSpeed: ms * 0.5, moveForce: n(g.moveForce, 4500) / m, slowdown: n(g.slowdownAmount, 0.2),
+    gravity: Math.abs(n(g.gravity, 55)), jumpSpeed: n(g.jumpSpeed, 18), wallSlide: n(g.wallSlideSlowdown, 0.12) * (1 / (1 + (T ? T.slidTime || 0 : 0) * 0.35)),
     climbSpeed: 6, swimSpeed: 6, halfW: cs[0] / 2 + er, height: cs[1] + 2 * er, footBottom: cs[1] / 2 + er, fixedDt: g.fixedDt || 0.02 };
 }
 // movement, ported from the game's Body.FixedUpdate / Jump at its 50 Hz fixed step and gravity (-55). Speed / jump numbers are
@@ -2748,7 +2798,7 @@ function loop(now) {
     const pose = T.ga.update(dt, G); curPose = pose;
     frames = RIG.gameFrames(T.ga, pose, { x: b.x, y: b.y, facing: b.facing, accelRot: b.accelRot || 0, crouchAmount: T.crouchAmt, grounded: G.grounded, tailAngle: b.tailAngle });
   } else frames = RIG.bodyFrames(b);
-  const airborne = !onGround && act !== 'climb' && act !== 'swim';
+  const airborne = !onGround && !lying && act !== 'climb' && act !== 'swim';   // (lying down isn't flying: same as the mod)
   const floorY = -(((useGame || animMode || gearMode) && gameMode()) ? moveConsts(T).footBottom : 2.415 + 0.7); // world y of the floor
   // the character's height (Rig tab): everything scales about the feet, like the mod's body size
   const sizeK = !animMode && !gearMode && doc ? RIG.heightOf(doc) / RIG.speciesHeight((RIG.GAME && RIG.GAME.species) || doc.species) : 1;
@@ -2920,6 +2970,17 @@ function loop(now) {
     ctx.fillText('A/D move · Shift walk · Space jump (hold = higher; jump off walls) · S crouch · W/S ladder · F attack · T talk · R ragdoll · Z sleep · X dead', 12, H - 12);
   }
   if (hitMode) { HB.S = S; HB.frames = frames; HB.feet = { x: b.x, y: b.y + floorY }; HB.sizeK = T.sizeK || 1; drawHitboxes(); }
+  // the selected moving part's thickness against the ground ("Touches the ground"), as dashed circles
+  if (!hitMode && !REC.on && selChain && doc) {
+    const chDoc = doc.chains.find(c => c.id === selChain), rc = chDoc && T.rt.chains.find(c => c.def.name === chDoc.name);
+    if (chDoc && rc && chDoc.collide && chDoc.collide.enabled) {
+      const r = (chDoc.collide.radius !== undefined ? chDoc.collide.radius : 1.5) / (T.rt.ppu || 8);   // (the physics uses it unscaled, like the mod)
+      const d = window.devicePixelRatio || 1; ctx.setTransform(d, 0, 0, d, 0, 0);
+      ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(120,200,255,.85)'; ctx.lineWidth = 1;
+      for (const sg of rc.segs) if (sg.p) { const p = RIG.M.pt(S, sg.p); ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2, r * z), 0, 7); ctx.stroke(); }
+      ctx.restore();
+    }
+  }
 }
 
 // ---------------------------------------------------------------- custom sounds
@@ -2961,6 +3022,38 @@ function bindSounds() {
     const [k, i] = b.dataset.splay.split(':'); const f = doc.sounds[k][+i];
     try { const a = new Audio(URL.createObjectURL(new Blob([f.data]))); a.play().catch(() => toast('Your browser blocked playback')); } catch (err) { toast('Can\'t play this file here'); }
   });
+}
+// ---------------------------------------------------------------- last stand screen
+function lastStandInspector() {
+  const L = doc.lastStand || {};
+  const n = (L.images || []).length;
+  return `<div style="border:1px solid var(--line);border-radius:6px;padding:6px;margin:6px 0">
+    <div class="row" style="margin:0"><b style="flex:1">Last stand screen</b>${L.video || n ? '<button id="lsClear" title="Back to the game\'s own">✕</button>' : ''}</div>
+    <div class="row"><label>Video</label><span class="muted" style="flex:1">${L.video ? esc(L.video.file) + ' · ' + (L.video.data.length / 1048576).toFixed(1) + ' MB' : 'none'}</span><button id="lsVid">${L.video ? 'Change…' : 'Pick…'}</button></div>
+    <div class="row"><label>Pictures</label><span class="muted" style="flex:1">${n ? n + ' (flicker like the game\'s)' : 'none'}</span><button id="lsImg">${n ? 'Replace…' : 'Pick…'}</button></div>
+    ${L.video || n ? `<div class="row"><label>Pictures a second</label><input id="lsFps" type="number" min="1" max="60" step="1" value="${L.fps || 8}" style="width:62px"></div>
+    <div class="row"><label>Seconds</label><input id="lsSec" type="number" min="0" max="600" step="0.5" value="${L.seconds || 0}" style="width:62px"><span class="muted">0 = all of the video / the game's 6.7 s</span></div>
+    <div class="row"><label>Video volume</label><input id="lsVol" type="range" min="0" max="1" step="0.05" value="${L.volume == null ? 1 : L.volume}"></div>
+    <label class="row"><input id="lsPause" type="checkbox" ${L.pauseGame !== false ? 'checked' : ''}> The world waits while it plays (singleplayer)</label>
+    <label class="row"><input id="lsSkip" type="checkbox" ${L.skippable !== false ? 'checked' : ''}> Space / Enter / Esc skips it</label>` : ''}
+    <input id="lsVidFile" type="file" accept=".mp4,.webm" hidden><input id="lsImgFile" type="file" accept=".png" multiple hidden>
+    <div class="muted">Shows on YOUR screen only when your character gets a last stand (nobody else ever sees a last stand, so nothing is sent and the video never leaves your computer). The last stand itself works exactly like the game's. Video: .mp4 (H.264) or .webm. In multiplayer the world can't wait, so a video stops after 15 s there. Its heartbeat and drone sounds are under Sounds.</div></div>`;
+}
+function bindLastStand() {
+  const vb = $('#lsVid'); if (!vb) return;
+  const L = () => (doc.lastStand = doc.lastStand || { fps: 8, seconds: 0, volume: 1, pauseGame: true, skippable: true, images: [] });
+  vb.onclick = () => $('#lsVidFile').click();
+  $('#lsImg').onclick = () => $('#lsImgFile').click();
+  $('#lsVidFile').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (f.size > 200 * 1048576) { toast('That video is over 200 MB: please shrink it first.'); return; }
+    L().video = { file: f.name, data: new Uint8Array(await f.arrayBuffer()) }; renderInspector(); };
+  $('#lsImgFile').onchange = async (e) => { const fs = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); e.target.value = ''; if (!fs.length) return;
+    const out = []; for (const f of fs) out.push(await decodePng(f)); L().images = out; renderInspector(); };
+  const c = $('#lsClear'); if (c) c.onclick = () => { delete doc.lastStand; renderInspector(); };
+  const num = (id, k) => { const el = $('#' + id); if (el) el.onchange = () => { L()[k] = +el.value; }; };
+  num('lsFps', 'fps'); num('lsSec', 'seconds'); const v = $('#lsVol'); if (v) v.oninput = () => { L().volume = +v.value; };
+  const p = $('#lsPause'); if (p) p.onchange = () => { L().pauseGame = p.checked; };
+  const k = $('#lsSkip'); if (k) k.onchange = () => { L().skippable = k.checked; };
 }
 function showCustomSound() {
   const row = document.createElement('div'); row.className = 'row';
@@ -3203,10 +3296,13 @@ function drawHealth(W, H) {
       else { ctx.fillStyle = `rgb(${col[0] * 255 | 0},${col[1] * 255 | 0},${col[2] * 255 | 0})`; ctx.beginPath(); ctx.arc(px, py, 7, 0, 7); ctx.fill(); }
     });
     if (it.extra || it.key === selHs) {
+      // the box hugs what's actually drawn (most custom art is a big see-through canvas)
+      const q = hsBoxCorners(it, v);
       ctx.strokeStyle = it.key === selHs ? '#8f5bff' : 'rgba(255,207,74,.6)'; ctx.lineWidth = it.key === selHs ? 2 : 1;
-      ctx.strokeRect(v.cx + it.x * v.z - w / 2 - 2, v.cy - it.y * v.z - h / 2 - 2, w + 4, h + 4);
-      ctx.fillStyle = '#ffcf4a'; ctx.font = '11px system-ui'; if (it.extra) ctx.fillText(it.label, v.cx + it.x * v.z - w / 2, v.cy - it.y * v.z - h / 2 - 5);
-      if (it.key === selHs) { const hx = v.cx + it.x * v.z + w / 2 + 2, hy = v.cy - it.y * v.z + h / 2 + 2; ctx.fillStyle = '#8f5bff'; ctx.fillRect(hx - 5, hy - 5, 10, 10); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(hx - 5, hy - 5, 10, 10); }
+      ctx.beginPath(); q.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.stroke();
+      const top = q.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
+      ctx.fillStyle = '#ffcf4a'; ctx.font = '11px system-ui'; if (it.extra) ctx.fillText(it.label, top.x, top.y - 5);
+      if (it.key === selHs) { const hc = q[2]; ctx.fillStyle = '#8f5bff'; ctx.fillRect(hc.x - 5, hc.y - 5, 10, 10); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(hc.x - 5, hc.y - 5, 10, 10); }
     }
   }
   ctx.font = '12px ui-monospace, Consolas, monospace'; ctx.fillStyle = '#8a8f98';
@@ -3214,15 +3310,56 @@ function drawHealth(W, H) {
   if (noArt) ctx.fillText('No health screen art in your game template: press F10 in game (with the mod updated) and load the template again.', 12, H - 14);
   else ctx.fillText(nHurt ? 'Showing the injuries from the Test tab’s injury tester.' : 'Healthy. Hurt parts in Test → Injury tester to see them here.', 12, H - 14);
 }
+// ---- where a health screen part's picture actually has pixels (cached per picture)
+const _hsOpaque = new WeakMap();
+function hsPicSrc(it) { return it.outline ? layerCanvas(it.outline) : (hsArt(it.vOutline) || (it.middle ? layerCanvas(it.middle) : hsArt(it.vMiddle))); }
+function hsOpaque(src) {
+  if (!src || !src.width) return null;
+  let b = _hsOpaque.get(src); if (b) return b;
+  const w = src.width, h = src.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.drawImage(src, 0, 0); const d = g.getImageData(0, 0, w, h).data;
+  let l = w, t = h, r = -1, bt = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 8) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > bt) bt = y; }
+  b = r < 0 ? { l: 0, t: 0, r: 1, b: 1, w, h, d } : { l: l / w, t: t / h, r: (r + 1) / w, b: (bt + 1) / h, w, h, d };
+  _hsOpaque.set(src, b); return b;
+}
+// screen point -> the part's picture (0..1 across, 0..1 down), undoing its rotation and mirror
+function hsLocal(it, v, sx, sy) {
+  const dx = sx - (v.cx + it.x * v.z), dy = sy - (v.cy - it.y * v.z), a = it.rot * Math.PI / 180;
+  let lx = dx * Math.cos(a) - dy * Math.sin(a); const ly = dx * Math.sin(a) + dy * Math.cos(a);
+  if (it.mirror) lx = -lx;
+  return { u: lx / (it.w * v.z) + 0.5, t: ly / (it.h * v.z) + 0.5 };
+}
+// the four corners (screen) of the box around the visible pixels: top-left, top-right, bottom-right, bottom-left
+function hsBoxCorners(it, v) {
+  const ob = hsOpaque(hsPicSrc(it)) || { l: 0, t: 0, r: 1, b: 1 }, w = it.w * v.z, h = it.h * v.z, a = -it.rot * Math.PI / 180, pad = 2;
+  return [[ob.l, ob.t, -1, -1], [ob.r, ob.t, 1, -1], [ob.r, ob.b, 1, 1], [ob.l, ob.b, -1, 1]].map(([u, t, px, py]) => {
+    let lx = (u - 0.5) * w + px * pad, ly = (t - 0.5) * h + py * pad; if (it.mirror) lx = -lx;
+    return { x: v.cx + it.x * v.z + lx * Math.cos(a) - ly * Math.sin(a), y: v.cy - it.y * v.z + lx * Math.sin(a) + ly * Math.cos(a) };
+  });
+}
+// the part under the mouse: the topmost one with a visible pixel there (a few pixels of slack); else the
+// smallest visible-pixel box containing it
 function hsAt(sx, sy) {
   const d = window.devicePixelRatio || 1, v = hsView(cv.width / d, cv.height / d);
-  const items = hsItems();
+  const items = hsItems(); let fallback = null, fbArea = Infinity;
   for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i]; const x = v.cx + it.x * v.z, y = v.cy - it.y * v.z;
-    if (Math.abs(sx - x) <= it.w * v.z / 2 && Math.abs(sy - y) <= it.h * v.z / 2) return { it, v };
+    const it = items[i], ob = hsOpaque(hsPicSrc(it)), L = hsLocal(it, v, sx, sy);
+    const sl = 4 / Math.max(1, it.w * v.z), st = 4 / Math.max(1, it.h * v.z);   // 4 screen pixels of slack
+    const b = ob || { l: 0, t: 0, r: 1, b: 1 };
+    if (L.u < b.l - sl || L.u > b.r + sl || L.t < b.t - st || L.t > b.b + st) continue;
+    if (ob && ob.d) {
+      const px = Math.floor(L.u * ob.w), py = Math.floor(L.t * ob.h), rr = Math.max(1, Math.ceil(3 * ob.w / Math.max(1, it.w * v.z)));
+      for (let yy = py - rr; yy <= py + rr; yy++) for (let xx = px - rr; xx <= px + rr; xx++)
+        if (xx >= 0 && yy >= 0 && xx < ob.w && yy < ob.h && ob.d[(yy * ob.w + xx) * 4 + 3] > 8) return { it, v };
+    } else return { it, v };
+    const area = (b.r - b.l) * it.w * (b.b - b.t) * it.h; if (area < fbArea) { fbArea = area; fallback = { it, v }; }
   }
-  return null;
+  return fallback;
 }
+// one undo step per change on the health screen (a drag, or a run of slider / wheel moves, is one step)
+let hsUndoAt = 0;
+function hsUndo() { const now = performance.now(); if (now - hsUndoAt > 700) pushUndo(); hsUndoAt = now; }
 function hsEntry(key) { return doc.healthScreen[key] = doc.healthScreen[key] || { scale: 3 }; }
 // resizing keeps the part where it is: a part still in its default spot gets that spot written down first
 function hsSetSize(key, size) {
@@ -3234,8 +3371,8 @@ let hsResize = null;
 function hsCornerAt(sx, sy) {
   const it = selHs && hsItems().find(i => i.key === selHs); if (!it) return null;
   const d = window.devicePixelRatio || 1, v = hsView(cv.width / d, cv.height / d);
-  const hx = v.cx + it.x * v.z + it.w * v.z / 2 + 2, hy = v.cy - it.y * v.z + it.h * v.z / 2 + 2;
-  return Math.abs(sx - hx) <= 8 && Math.abs(sy - hy) <= 8 ? { it, v } : null;
+  const hc = hsBoxCorners(it, v)[2];   // the corner of the visible-pixel box
+  return Math.abs(sx - hc.x) <= 8 && Math.abs(sy - hc.y) <= 8 ? { it, v } : null;
 }
 function hsInspector() {
   const it = hsItems().find(i => i.key === selHs);
@@ -3261,17 +3398,17 @@ function bindHsInspector() {
   $('#hsOut').onclick = () => { slot = 'outline'; $('#hsFile').click(); };
   $('#hsMid').onclick = () => { slot = 'middle'; $('#hsFile').click(); };
   $('#hsFile').onchange = async (e) => {
-    const f = e.target.files[0]; if (!f) return; const e2 = hsEntry(it.key);
+    const f = e.target.files[0]; if (!f) return; pushUndo(); const e2 = hsEntry(it.key);
     if (e2.x === undefined) { e2.x = it.x; e2.y = it.y; e2.mirror = it.mirror; }
     e2[slot] = await decodePng(f); renderInspector(); draw();
   };
-  $('#hsScale').oninput = (e) => { hsEntry(it.key).scale = +e.target.value || 3; draw(); };
-  const setSize = (pct) => { hsSetSize(it.key, pct / 100); $('#hsSize').value = Math.round(pct); $('#hsSizeN').value = Math.round(pct); draw(); };
+  $('#hsScale').oninput = (e) => { hsUndo(); hsEntry(it.key).scale = +e.target.value || 3; draw(); };
+  const setSize = (pct) => { hsUndo(); hsSetSize(it.key, pct / 100); $('#hsSize').value = Math.round(pct); $('#hsSizeN').value = Math.round(pct); draw(); };
   $('#hsSize').oninput = (e) => setSize(+e.target.value || 100);
   $('#hsSizeN').oninput = (e) => setSize(Math.max(10, Math.min(500, +e.target.value || 100)));
-  $('#hsRot').oninput = (e) => { hsEntry(it.key).rotation = +e.target.value || 0; draw(); };
-  $('#hsMir').onchange = (e) => { const e2 = hsEntry(it.key); e2.mirror = e.target.checked; if (e2.x === undefined) { e2.x = it.x; e2.y = it.y; } draw(); };
-  $('#hsReset').onclick = () => { delete doc.healthScreen[it.key]; renderInspector(); draw(); };
+  $('#hsRot').oninput = (e) => { hsUndo(); hsEntry(it.key).rotation = +e.target.value || 0; draw(); };
+  $('#hsMir').onchange = (e) => { pushUndo(); const e2 = hsEntry(it.key); e2.mirror = e.target.checked; if (e2.x === undefined) { e2.x = it.x; e2.y = it.y; } draw(); };
+  $('#hsReset').onclick = () => { pushUndo(); delete doc.healthScreen[it.key]; renderInspector(); draw(); };
 }
 
 // ---------------------------------------------------------------- export
@@ -3654,7 +3791,7 @@ function bridgeAnimCrop() {
   const w = 4.8 * z, h = 5.0 * z;
   return { x: Math.max(0, (W / 2 - w / 2) * d), y: Math.max(0, (groundY - 4.3 * z) * d), w: w * d, h: h * d };
 }
-window.__rigEditor = { recordGif, previewPng, get hb() { return HB; }, gifEncode, get view() { return view; }, addLoopFrames, exportLayersFor, undo, redo, updateFromPsd, loadGameTemplateFiles, newFromGame, setDoc, saveProject, loadProject, openFiles, addSprites, refresh, get doc() { return doc; }, tabTo, startTest, get test() { return test; }, selectHs: (k) => { selHs = k; renderInspector(); draw(); },
+window.__rigEditor = { recordGif, previewPng, get hb() { return HB; }, selectChain: (name) => { const c = doc.chains.find(x => x.name === name); selChain = c ? c.id : null; selLayer = null; renderInspector(); draw(); }, hsAt: (x, y) => { const h = hsAt(x, y); return h ? h.it.key : null; }, hsSel: (k) => { selHs = k; draw(); }, gifEncode, get view() { return view; }, addLoopFrames, exportLayersFor, undo, redo, updateFromPsd, loadGameTemplateFiles, newFromGame, setDoc, saveProject, loadProject, openFiles, addSprites, refresh, get doc() { return doc; }, tabTo, startTest, get test() { return test; }, selectHs: (k) => { selHs = k; renderInspector(); draw(); },
   // Sprite Paint (src/paint.js)
   layerById: bridgeLayer, layersForPaint: bridgeLayers, setLayerPixels: bridgeSetPixels, addPaintLayer: bridgeAddPaintLayer, renamePaintLayer: bridgeRenamePaintLayer,
   imageAssetsForPaint: bridgeImageAssets, setImageAssetPixels: bridgeSetImageAssetPixels,
