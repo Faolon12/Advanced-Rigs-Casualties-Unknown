@@ -583,7 +583,7 @@ function layerRow(l, inF, flat) {
   const g = th.getContext('2d'); g.imageSmoothingEnabled = false; const s = Math.min(34 / l.w, 34 / l.h);
   g.drawImage(layerCanvas(l), (34 - l.w * s) / 2, (34 - l.h * s) / 2, l.w * s, l.h * s);
   const right = document.createElement('div');
-  right.innerHTML = `<div class="nm">${l._new ? '<span class="pill" style="background:var(--acc);color:#fff;border-color:var(--acc)">NEW</span> ' : ''}${esc(l.name)} ${l.hidden ? '<small>(hidden)</small>' : ''}</div><select>${roleOptions(l)}</select>`;
+  right.innerHTML = `<div class="nm"><button class="eye" data-k="eye" title="Show / hide this part while you work (editor only: it's still in your character). Double-click on the canvas picks the part under the one on top (again: deeper).">${l._off ? '◌' : '👁'}</button> ${l._new ? '<span class="pill" style="background:var(--acc);color:#fff;border-color:var(--acc)">NEW</span> ' : ''}${esc(l.name)} ${l.hidden ? '<small>(hidden)</small>' : ''}</div><select>${roleOptions(l)}</select>`;
   if (l.suggest && l.role.type === 'ignore') {
     const sg = document.createElement('div'); sg.className = 'sug';
     sg.innerHTML = `<span title="Guessed from where it sits on the body">${esc(l.suggest.label)}?</span><button data-k="ok" title="Yes, use that">✓</button><button data-k="no" title="No">✗</button>`;
@@ -596,6 +596,8 @@ function layerRow(l, inF, flat) {
   sel.onchange = () => setRole(l, sel.value);
   row.append(th, right);
   row.ondblclick = (e) => { e.stopPropagation(); if (doc && window.LunaPaint) window.LunaPaint.paintLayer(l.id); };
+  const eye = right.querySelector('[data-k=eye]');
+  if (eye) eye.onclick = (e) => { e.stopPropagation(); l._off = !l._off; renderLayers(); draw(); };
   row.onclick = (e) => {
     if (e.ctrlKey || e.metaKey) { if (selSet.has(l.id)) { selSet.delete(l.id); if (selLayer === l.id) selLayer = [...selSet][0] || null; } else { selSet.add(l.id); selLayer = l.id; } renderLayers(); renderInspector(); draw(); return; }
     if (e.shiftKey && selLayer && flat) { const a = flat.findIndex(o => o.id === selLayer), b = flat.findIndex(o => o.id === l.id); if (a >= 0 && b >= 0) { const [lo, hi] = a < b ? [a, b] : [b, a]; for (let k = lo; k <= hi; k++) selSet.add(flat[k].id); } renderLayers(); return; }
@@ -1861,6 +1863,7 @@ function draw(options = {}) {
       continue;
     }
     const p = toScreen(l);
+    if (l._off && !preview) { ctx.globalAlpha = 0.35; ctx.setLineDash([3, 3]); ctx.strokeStyle = '#888'; ctx.strokeRect(p.x + 0.5, p.y + 0.5, l.w * view.zoom - 1, l.h * view.zoom - 1); ctx.setLineDash([]); continue; }
     const isArt = l.role.type === 'state' || l.role.type === 'injury' || l.role.type === 'frame' || (l.role.type === 'eye' && l.role.state !== shownEye()) || (l.role.type === 'gear' && !gearShown(l));
     ctx.globalAlpha = l.role.type === 'ignore' ? (manualMode ? 0.7 : 0.25) : (isArt ? 0.0 : 1);
     if (!preview && isArt && (l.id === selLayer || selSet.has(l.id))) ctx.globalAlpha = 1;
@@ -1937,15 +1940,24 @@ function handleAt(sx, sy) {
   }
   return null;
 }
-function layerAt(sx, sy) {
-  const p = toCanvas(sx, sy);
+function layerAt(sx, sy, under) {
+  const p = toCanvas(sx, sy), hits = [];
   for (let i = doc.layers.length - 1; i >= 0; i--) {
-    const l = doc.layers[i]; if (l.cutSource || l.role.type === 'state' || l.role.type === 'injury' || l.role.type === 'frame' || (l.role.type === 'eye' && l.role.state !== shownEye() && l.id !== selLayer) || (l.role.type === 'gear' && !gearShown(l))) continue;
-    if (RIG.alpha(l, Math.floor(p.x - l.x), Math.floor(p.y - l.y)) > 0) return l;
+    const l = doc.layers[i]; if (l._off || l.cutSource || l.role.type === 'state' || l.role.type === 'injury' || l.role.type === 'frame' || (l.role.type === 'eye' && l.role.state !== shownEye() && l.id !== selLayer) || (l.role.type === 'gear' && !gearShown(l))) continue;
+    if (RIG.alpha(l, Math.floor(p.x - l.x), Math.floor(p.y - l.y)) > 0) { if (!under) return l; hits.push(l); }
   }
-  return null;
+  if (!under || !hits.length) return null;
+  // Alt+click: the part under the selected one (again and again goes deeper, then back to the top)
+  const i = hits.findIndex(l => l.id === selLayer);
+  return hits[(i + 1) % hits.length];
 }
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
+// Rig tab: double-click picks the part UNDER the selected one at that spot (again: deeper, then back to the top)
+cv.addEventListener('dblclick', (e) => {
+  if (!doc || tab !== 'rig') return; const r = cv.getBoundingClientRect();
+  const l = layerAt(e.clientX - r.left, e.clientY - r.top, true); if (!l) return;
+  selLayer = l.id; selSet.clear(); selChain = null; renderLayers(); renderInspector(); draw(); hint('Picked ' + l.name + ' (double-click again for the one under it).');
+});
 cv.addEventListener('pointerdown', (e) => {
   if (!doc) return; const r = cv.getBoundingClientRect(); const sx = e.clientX - r.left, sy = e.clientY - r.top;
   cv.setPointerCapture(e.pointerId);
@@ -2344,7 +2356,7 @@ function boneNow(bone) {
   const c = clipOf(); const ga = test && test.ga; if (!c || !ga) return { r: 0, x: 0, y: 0 };
   const keys = animKeys(bone, false);
   if (keys && keys.length) return RIG.sampleKeys(keys, AS.t);
-  if (clipMode() === 'replace') { const g = ga.gameBone(AS.clip, bone, AS.t); return { r: g[2], x: g[0], y: g[1] }; }
+  if (clipMode() === 'replace') { if (bone.startsWith('chain:')) return { r: 0, x: 0, y: 0 }; const g = ga.gameShown(AS.clip, bone, AS.t); return { r: g[2], x: g[0], y: g[1] }; }
   return { r: 0, x: 0, y: 0 };
 }
 function setKey(bone, vals) {
@@ -2363,15 +2375,20 @@ function setAnimMode(m) {
   pushUndo();
   doc.animations = doc.animations || {};
   const a = doc.animations[AS.clip] || (doc.animations[AS.clip] = { mode: 'add', bones: {} });
+  // Adjust keys on a moving part that change nothing ("Key all" makes those) would hold it still in Replace: dropped
+  if (m === 'replace') for (const b in a.bones) if (b.startsWith('chain:') && a.bones[b].every(k => Math.abs(k.r || 0) < 0.01 && Math.abs(k.x || 0) < 1e-4 && Math.abs(k.y || 0) < 1e-4)) delete a.bones[b];
   if (m !== 'off' && cur !== 'off' && cur !== m) for (const b in a.bones) for (const k of a.bones[b]) {
-    const g = ga.gameBone(AS.clip, b, k.t);
+    if (b.startsWith('chain:')) continue;   // moving parts: their keys mean the same in both (a turn on top of the drawn shape)
+    const g = ga.gameShown(AS.clip, b, k.t);
     if (m === 'replace') { k.x = g[0] + (k.x || 0); k.y = g[1] + (k.y || 0); k.r = g[2] + (k.r || 0); }
     else { k.x = (k.x || 0) - g[0]; k.y = (k.y || 0) - g[1]; k.r = RIG.angDiff(g[2], k.r || 0); }
   }
   if (m === 'replace' && !Object.keys(a.bones).length) { // start as an exact copy of the game's animation (baked into keys), then pose it your way
     const L = clipLen(), fps = clipFps(), step = L > 6 ? 0.5 : L > 2 ? 0.2 : 0.1;
     const times = []; if (L > 0) { for (let t = 0; t < L - 1e-6; t += step) times.push(Math.round(t * fps) / fps); times.push(L); } else times.push(0);
-    for (const b of bonesOfClip()) a.bones[b.bone] = times.map(t => { const g = ga.gameBone(AS.clip, b.bone, t); return { t, x: +g[0].toFixed(4), y: +g[1].toFixed(4), r: +g[2].toFixed(3) }; });
+    // (tails, ears and other moving parts aren't copied: they keep moving by themselves until you key one)
+    for (const b of bonesOfClip()) { if (b.bone.startsWith('chain:')) continue;
+      a.bones[b.bone] = times.map(t => { const g = ga.gameShown(AS.clip, b.bone, t); return { t, x: +g[0].toFixed(4), y: +g[1].toFixed(4), r: +g[2].toFixed(3) }; }); }
   }
   a.mode = m;
   renderInspector(); drawDope(); fillAnimClips();
@@ -2380,7 +2397,7 @@ function setAnimMode(m) {
 function allKeyTimes() { const a = animEntry(); const ts = new Set(); if (a) for (const b in a.bones) for (const k of a.bones[b]) ts.add(+k.t.toFixed(4)); return [...ts].sort((x, y) => x - y); }
 function stepKey(dir) { const ts = allKeyTimes(); const cur = AS.t; const nx = dir > 0 ? ts.find(t => t > cur + 1e-4) : [...ts].reverse().find(t => t < cur - 1e-4); if (nx !== undefined) { AS.t = nx; AS.playing = false; renderInspector(); } }
 function stepFrame(dir) { const fps = clipFps(), L = clipLen(); AS.playing = false; AS.t = Math.max(0, Math.min(L, Math.round(AS.t * fps + dir) / fps)); renderInspector(); }
-function keyAll() { pushUndo(); for (const b of bonesOfClip()) setKey(b.bone, {}); renderInspector(); }
+function keyAll() { pushUndo(); for (const b of bonesOfClip()) { if (clipMode() === 'replace' && b.bone.startsWith('chain:') && !animKeys(b.bone, false)) continue; setKey(b.bone, {}); } renderInspector(); }   // (in Replace, a moving part only gets keys you give it on purpose: keyed, it stops moving by itself)
 function copyPose() { AS.clipboard = {}; for (const b of bonesOfClip()) AS.clipboard[b.bone] = { ...boneNow(b.bone), mode: clipMode() }; toast('Pose copied'); }
 function pastePose() { if (!AS.clipboard) { toast('Copy a pose first'); return; } pushUndo(); for (const b in AS.clipboard) { const v = AS.clipboard[b]; if (v.mode !== clipMode() && clipMode() !== 'off') continue; setKey(b, { r: v.r, x: v.x, y: v.y }); } renderInspector(); toast('Pose pasted'); }
 function deleteSelKeys() {

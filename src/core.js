@@ -1594,7 +1594,7 @@ RIG.Runtime = class {
     this.chainAnim = state.pose || null;
     this.groundY = state.groundY;  // world height of the floor (Test tab), for "Touches the ground"
     const STEP = 1 / 60;
-    this.acc = Math.min(this.acc + dt, STEP * 5); let steps = 0;
+    this.acc = Math.min(this.acc + dt, STEP * 3); let steps = 0;   // (at most 3 steps a frame, same as the mod)
     while (this.acc >= STEP) { this.acc -= STEP; steps++; }
     for (const c of this.chains) {
       const attachM = this.attachOf(c, state.frames); if (!attachM) continue;
@@ -1602,7 +1602,12 @@ RIG.Runtime = class {
       if (c.def.follow && RIG.FOLLOW[c.def.follow]) { this.follow(c, state.frames, dt, attachM); continue; }
       if (!c.def.physics) { c.segs.forEach(s => { s.angle = s.def.restAngle || 0; s.shown = undefined; }); continue; }
       if (!c.init || (c.lastRoot && V.len(V.sub(root, c.lastRoot)) > 3)) this.reset(c, attachM);
-      const blend = () => { const a = Math.min(1, this.acc / STEP); for (const s of c.segs) s.shown = s.angPrev === undefined ? s.angle : s.angPrev + deltaAngle(s.angPrev, s.angle) * a; };
+      // what's drawn: blended between physics steps; a piece lying on the floor is also drawn steadied (only the
+      // drawing: the physics isn't held back), so the body's small bobbing doesn't shake a resting tail (same as the mod)
+      const blend = () => { const a = Math.min(1, this.acc / STEP); for (const s of c.segs) {
+        const raw = s.angPrev === undefined ? s.angle : s.angPrev + deltaAngle(s.angPrev, s.angle) * a;
+        s.restDraw = s.resting ? Math.min(1, (s.restDraw || 0) + dt * 4) : Math.max(0, (s.restDraw || 0) - dt * 6);
+        s.shown = s.restDraw > 0 && s.shown !== undefined ? s.shown + deltaAngle(s.shown, raw) * (1 - s.restDraw * (1 - Math.min(1, dt * 8))) : raw; } };
       if (!steps) { blend(); continue; }   // no physics step this frame (fast screens): still move smoothly (same as the mod)
       const stepDelta = V.mul(V.sub(root, c.lastRoot), 1 / steps);
       const m = c.motion;
@@ -1652,12 +1657,18 @@ RIG.Runtime = class {
   }
   simulate(c, m, alive, rootDelta, attachM) {
     const STEP = 1 / 60, t = this.time;
-    const accel = V.sub({ x: 0, y: -(m.gravity * (alive ? 1 : m.deadGravity)) }, V.mul(rootDelta, m.drag / STEP));
+    // the tail is pulled back by how the body MOVES (drag), smoothed over about a tenth of a second: real moves (walking,
+    // jumping, landing) still swing it, the body's tiny frame-to-frame jitter no longer shakes it (same as the mod)
+    const rv = V.mul(rootDelta, 1 / STEP); c.rootVel = c.rootVel ? V.add(c.rootVel, V.mul(V.sub(rv, c.rootVel), 0.2)) : rv;
+    const accel = V.sub({ x: 0, y: -(m.gravity * (alive ? 1 : m.deadGravity)) }, V.mul(c.rootVel, m.drag));
     const a = V.mul(accel, STEP * STEP);
     for (const s of c.segs) {
       const vel = V.mul(V.sub(s.p, s.prev), 1 - m.damping);
-      s.prev = V.add(s.p, V.mul(rootDelta, m.inertia));
-      s.p = V.add(V.add(V.add(s.p, vel), a), V.mul(rootDelta, m.inertia));
+      // pieces are carried along by the body's movement: the smooth part by "inertia" (so real moves swing the tail),
+      // the jitter on top of it fully (so it doesn't shake the tail)
+      const carry = V.add(V.mul(V.mul(c.rootVel, STEP), m.inertia), V.sub(rootDelta, V.mul(c.rootVel, STEP)));
+      s.prev = V.add(s.p, carry);
+      s.p = V.add(V.add(V.add(s.p, vel), a), carry);
     }
     const frame = M.mul(attachM, M.T(c.offset.x, c.offset.y));
     let parent = frame, restAbs = 0; const n = c.segs.length;
@@ -1877,6 +1888,15 @@ RIG.GameAnim = class {
     const keep = this.overrides; this.overrides = {}; const p = this.clipPose(name, t); this.overrides = keep;
     const c = this.clips[name];
     return p[path] || this.rest(c && c.animator === 'arms' ? this.armsPath + '/' + path : path);
+  }
+  // what the game actually SHOWS for one bone at time t of a clip (no custom animation): the body clip together with
+  // the arms clip the game plays alongside it, so an arm bone gets the arms animation's value (not a stiff rest pose)
+  gameShown(name, path, t) {
+    const keep = this.overrides; this.overrides = {}; const p = this.single(name, t); this.overrides = keep;
+    if (p[path]) return p[path];
+    const c = this.clips[name];
+    if (c && c.animator === 'arms' && p[this.armsPath + '/' + path]) return p[this.armsPath + '/' + path];
+    return this.gameBone(name, path, t);
   }
   // weighted list of {clip, w, ts} played together with one shared normalized time (like a Unity blend tree)
   treePose(list, u) {
